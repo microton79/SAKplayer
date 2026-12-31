@@ -52,13 +52,23 @@ WASM tracker core, IndexedDB (`ChromaTrackDB`, in the app's private data dir) an
 Rebuild with `cd android && ./build.sh` (needs an Android SDK build-tools + platform jar + a JDK;
 the release key is generated once outside the repo in `~/.keys/sakplayer-android/`).
 
-### Optional Seed Library (local and private builds only)
-Any deployment can drop a `seed/` folder next to `index.html` — `seed/manifest.json` (a list of
-`{f: "<Artist> - <Title>.<ext>"}`) plus `seed/music/*` — and the app imports those modules into Saved
-Tracks on first run through the normal `ChromaTrackDB` path (the same validator, `magicOk()`, decides
-what is accepted). `android/build.sh` bundles the folder into the APK when it exists. Nothing is fetched
-at runtime and no network host is contacted; when `seed/manifest.json` is absent (as on the public demo)
-the feature is a silent no-op. This repo deliberately ships **no** seed corpus.
+### Optional Pack Library (local and private builds only)
+Any deployment can drop a `seed/` folder next to `index.html` — `seed/manifest.json`
+(`{version, count, seedCap, tracks:[{f: "<Artist> - <Title>.<ext>", s: <bytes>}]}`) plus `seed/music/*`.
+Two things happen on first run through the normal `ChromaTrackDB` path (the same validator,
+`magicOk()`, decides what is accepted):
+
+- the **Saved Library** imports the first `seedCap` entries (default 200) as before, and
+- the **Pack Library** card (Advanced → Folders & Library) lists the rest, paged 120 at a time with
+  title/author/format search. A pack track is fetched only when you play it, and it is written into
+  Saved Tracks at that moment — so 3,600+ tunes cost the page a single `manifest.json` request.
+
+`desktop/build.sh` bundles `seed_apk/` into the portable executable (~69 MB); a real `seed/` folder
+dropped next to `SAKplayer.exe` / `sakplayer-linux` takes precedence and is streamed from disk instead.
+`android/build.sh` bundles `SEED_DIR` (default `../seed_apk`, capped subset) into the APK `assets`.
+Nothing is fetched from the network host; when `seed/manifest.json` is absent (as on the public demo)
+the Pack Library card stays hidden and the seed import is a silent no-op. This repo deliberately ships
+**no** seed or pack corpus.
 
 > **HTTPS Note for LAN / Server Hosting:** Browsers only enable `window.crossOriginIsolated` (`SharedArrayBuffer` for multi-threaded WASM cores) on `http://localhost` or **HTTPS**. When hosting on a home server or NAS, serve SAKplayer behind a TLS reverse proxy (Nginx Proxy Manager, Caddy, Traefik, or Cloudflare Tunnel).
 

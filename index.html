@@ -902,6 +902,14 @@
               </div>
               <div class="list-box" id="savedTracksList"></div>
             </div>
+
+            <div class="sub-card" id="packCard" hidden>
+              <h4>Pack Library <span class="badge" id="packCountBadge">0</span></h4>
+              <p class="muted">Bonus pack shipped with this installation. Tracks stream from the pack on demand and are written into your saved library the moment you play them, so nothing is duplicated up front.</p>
+              <input type="text" class="input-field" id="packSearchInput" placeholder="Search pack titles, authors, formats...">
+              <div class="list-box" id="packList"></div>
+              <button class="btn btn-xs" id="btnPackMore" hidden>Show more</button>
+            </div>
           </div>
 
           <div class="sub-card" id="playlistCard" style="margin-top:12px">
@@ -1347,36 +1355,140 @@
           if (!res.ok) return;
           man = await res.json();
         } catch (_) { return; }
+        PackLib.adopt(man);
         const list = Array.isArray(man && man.tracks) ? man.tracks.filter(t => t && typeof t.f === 'string') : [];
         if (!list.length) return;
-        const stamp = `${man.version}:${man.count}`;
+        // Only the starter slice is bulk-imported; the rest streams from PackLib on demand.
+        const cap = Math.max(1, Math.min(list.length, Number(man.seedCap) || list.length));
+        const starter = list.slice(0, cap);
+        const stamp = `${man.version}:${cap}`;
         const have = state.savedTracks.filter(t => t.source === 'seed').length;
-        if (localStorage.getItem(this.FLAG) === stamp && have >= list.length) return;
+        if (localStorage.getItem(this.FLAG) === stamp && have >= starter.length) return;
         const existing = new Set(state.savedTracks.filter(t => t.source === 'seed').map(t => t.id));
         let added = 0;
-        for (let i = 0; i < list.length; i += 20) {
+        const CONC = 4;
+        for (let i = 0; i < starter.length; i += 20) {
+          const group = starter.slice(i, i + 20);
+          const results = [];
+          let cursor = 0;
+          const worker = async () => {
+            while (cursor < group.length) {
+              const t = group[cursor++];
+              const name = t.f, ext = name.split('.').pop().toLowerCase();
+              if (!SUPPORTED_EXTS.has(ext)) continue;
+              try {
+                const r = await fetch(this.DIR + 'music/' + encodeURIComponent(name), { cache: 'force-cache' });
+                if (!r.ok) continue;
+                const u8 = new Uint8Array(await r.arrayBuffer());
+                if (!magicOk(u8, ext)) continue;
+                results.push({ name, ext, u8 });
+              } catch (_) {}
+            }
+          };
+          await Promise.all(Array.from({ length: CONC }, worker));
           const batch = [];
-          for (const t of list.slice(i, i + 20)) {
-            const name = t.f, ext = name.split('.').pop().toLowerCase();
-            if (!SUPPORTED_EXTS.has(ext)) continue;
-            try {
-              const r = await fetch(this.DIR + 'music/' + encodeURIComponent(name), { cache: 'force-cache' });
-              if (!r.ok) continue;
-              const u8 = new Uint8Array(await r.arrayBuffer());
-              if (!magicOk(u8, ext)) continue;
-              const id = LibraryDB.makeId(name, u8.byteLength);
-              if (existing.has(id)) continue;
-              existing.add(id);
-              batch.push({ id, name, ext, size: u8.byteLength, source: 'seed', addedAt: Date.now() - i, data: u8.buffer });
-            } catch (_) {}
+          for (const { name, ext, u8 } of results) {
+            const id = LibraryDB.makeId(name, u8.byteLength);
+            if (existing.has(id)) continue;
+            existing.add(id);
+            batch.push({ id, name, ext, size: u8.byteLength, source: 'seed', addedAt: Date.now(), data: u8.buffer });
           }
-          if (batch.length) added += await LibraryDB.importMany(batch);
-          $('dbStatusBadge').textContent = `Seeding ${Math.min(i + 20, list.length)}/${list.length}`;
+          if (batch.length) {
+            try { added += await LibraryDB.importMany(batch); } catch (_) { break; }
+          }
+          $('dbStatusBadge').textContent = `Seeding ${Math.min(i + 20, starter.length)}/${starter.length}`;
           await new Promise(r => setTimeout(r, 0));
         }
         $('dbStatusBadge').textContent = LibraryDB.memoryOnly ? 'Memory Fallback' : 'IndexedDB v3';
         if (added) toast(`Library seeded with ${added} tracker tunes`);
         if (added || have) localStorage.setItem(this.FLAG, stamp);
+      }
+    };
+
+    // === SECTION 3b2: PACK LIBRARY (streamed bonus pack, no bulk import) ===
+    // The pack can hold thousands of modules. Bulk-importing them into IndexedDB would
+    // blow mobile storage, so the list is paged and each track is fetched only when played
+    // (then auto-saved by loadAndPlayBytes, which keeps the "every played file is persisted" rule).
+    const PackLib = {
+      DIR: 'seed/', PAGE: 120,
+      all: [], shown: 0, ready: false,
+      adopt(man) {
+        const list = Array.isArray(man && man.tracks) ? man.tracks.filter(t => t && typeof t.f === 'string') : [];
+        if (!list.length) return;
+        this.all = list;
+        this.shown = this.PAGE;
+        this.ready = true;
+        const card = $('packCard'); if (card) card.hidden = false;
+        this.render();
+      },
+      async load() {
+        try {
+          const res = await fetch(this.DIR + 'manifest.json', { cache: 'no-store' });
+          if (res.ok) this.adopt(await res.json());
+        } catch (_) {}
+      },
+      filtered() {
+        const q = (($('packSearchInput') && $('packSearchInput').value) || '').trim().toLowerCase();
+        if (!q) return this.all;
+        return this.all.filter(t => t.f.toLowerCase().includes(q));
+      },
+      render() {
+        const box = $('packList'); if (!box) return;
+        const badge = $('packCountBadge');
+        if (badge) badge.textContent = this.ready ? `${this.all.length} tracks` : 'empty';
+        const more = $('btnPackMore');
+        if (!this.ready) {
+          box.innerHTML = '<div class="muted">No pack installed. Drop a seed/ folder next to index.html to enable it.</div>';
+          if (more) more.hidden = true;
+          return;
+        }
+        const list = this.filtered();
+        const slice = list.slice(0, this.shown);
+        box.innerHTML = slice.length ? '' : '<div class="muted">No pack tracks match filter.</div>';
+        const frag = document.createDocumentFragment();
+        for (const t of slice) {
+          const ext = (t.f.split('.').pop() || 'aud').toLowerCase();
+          const row = document.createElement('div'); row.className = 'list-item';
+          row.innerHTML = `<div class="list-item-main" data-pack-play="${esc(t.f)}"><span class="chip-ext">${ext.toUpperCase().slice(0,4)}</span><span class="list-item-name">${esc(t.f.replace(/\.[^.]+$/, ''))}</span><span class="muted">${SUPPORTED_EXTS.has(ext) ? esc(EXT_MAP[ext]?.chip || '') : 'unsupported'}</span></div>`;
+          frag.appendChild(row);
+        }
+        box.appendChild(frag);
+        if (more) {
+          const left = list.length - slice.length;
+          more.hidden = left <= 0;
+          more.textContent = left > 0 ? `Show ${Math.min(this.PAGE, left)} more (${left} left)` : 'Show more';
+        }
+      },
+      async play(name) {
+        if (!name) return;
+        const ext = (name.split('.').pop() || '').toLowerCase();
+        if (!SUPPORTED_EXTS.has(ext)) { toast(`.${ext} is not a supported format`); return; }
+        try {
+          const res = await fetch(this.DIR + 'music/' + encodeURIComponent(name), { cache: 'force-cache' });
+          if (!res.ok) { toast('Pack file missing on this installation'); return; }
+          const u8 = new Uint8Array(await res.arrayBuffer());
+          if (!magicOk(u8, ext)) { toast('Pack file failed the format check'); return; }
+          this.addToQueue(name, ext, u8.byteLength);
+          await App.loadAndPlayBytes(name, u8, { autoSave: true, source: 'pack' });
+        } catch (_) { toast('Could not read pack file'); }
+      },
+      addToQueue(name, ext, size) {
+        const id = LibraryDB.makeId(name, size);
+        if (state.queue.some(q => q.id === id)) return;
+        state.queue.push({ id, name, ext, saved: false, pack: true });
+        state.queueIdx = state.queue.length - 1;
+        UI.renderQueue();
+      },
+      bind() {
+        const more = $('btnPackMore');
+        if (more) more.addEventListener('click', () => { this.shown += this.PAGE; this.render(); });
+        const inp = $('packSearchInput');
+        if (inp) inp.addEventListener('input', () => { this.shown = this.PAGE; this.render(); });
+        const list = $('packList');
+        if (list) list.addEventListener('click', e => {
+          const hit = e.target.closest('[data-pack-play]');
+          if (hit) { AudioEngine.unlockSync(); this.play(hit.dataset.packPlay); }
+        });
       }
     };
 
@@ -3098,7 +3210,9 @@
       document.body.classList.toggle('crt-bloom', state.crtBloom); $('btnCrtToggle').textContent = `CRT Bloom: ${state.crtBloom?'ON':'OFF'}`;
       bindEvents(); UI.renderDemos(); UI.renderQueue(); UI.renderHwRegisters(); WasmPluginManager.render(); UI.syncWasmStatus();
       await LibraryDB.init(); Visualizer.loop();
-      // Optional local seed pack (seed/manifest.json) — absent on public hosting, so it fails closed.
+      PackLib.bind();
+      // Optional local pack (seed/manifest.json) — absent on public hosting, so it fails closed.
+      PackLib.load();
       setTimeout(() => SeedPack.run().catch(() => {}), 1200);
     }
     init();

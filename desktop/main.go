@@ -33,7 +33,7 @@ var webFS embed.FS
 
 const (
 	appName     = "SAKplayer"
-	appVersion  = "1.1.0"
+	appVersion  = "1.2.0"
 	firstPort   = 47821
 	portTries   = 10
 	idleTimeout = 45 * time.Minute // only used when we cannot watch the browser process
@@ -58,7 +58,17 @@ func main() {
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "%s %s\n", appName, appVersion)
 	})
-	mux.Handle("/", handler(root))
+	// A `seed/` folder next to the executable wins over the embedded pack, so a
+	// desktop install can carry the full library without a gigantic binary.
+	localSeed := ""
+	if exe, err := os.Executable(); err == nil {
+		cand := filepath.Join(filepath.Dir(exe), "seed")
+		if st, err := os.Stat(cand); err == nil && st.IsDir() {
+			localSeed = cand
+			logf("serving external pack from %s", cand)
+		}
+	}
+	mux.Handle("/", handler(root, localSeed))
 
 	// Second launch: a SAKplayer is already serving -> just show it again.
 	for i := 0; i < portTries; i++ {
@@ -123,7 +133,7 @@ func idleLoop(last *atomic.Int64) {
 	}
 }
 
-func handler(root fs.FS) http.Handler {
+func handler(root fs.FS, localSeed string) http.Handler {
 	files := http.FileServer(http.FS(root))
 	registerMIME()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -133,6 +143,11 @@ func handler(root fs.FS) http.Handler {
 		w.Header().Set("Cross-Origin-Embedder-Policy", "require-corp")
 		w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
 		w.Header().Set("Cache-Control", "no-cache")
+		// External pack (full library on disk) takes precedence over the embedded one.
+		if localSeed != "" && strings.HasPrefix(r.URL.Path, "/seed/") {
+			http.StripPrefix("/seed/", http.FileServer(http.Dir(localSeed))).ServeHTTP(w, r)
+			return
+		}
 		// http.FileServer redirects "/index.html" to "./" (and serves the
 		// directory index for "/" itself), so hand it the canonical path.
 		if p := path.Clean(r.URL.Path); strings.HasSuffix(p, "/index.html") {

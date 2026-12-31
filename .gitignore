@@ -37,5 +37,6 @@ android/*.keystore
 # published APK for the shared web server (/sakplayer/dl/)
 dl/
 
-# Optional seed library (300 tracker tunes): local/hosted + APK builds only, never published.
+# Optional seed library (harvested tracker tunes): local/hosted + APK builds only, never published.
 seed/
+seed_apk/

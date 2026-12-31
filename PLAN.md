@@ -33,6 +33,16 @@
 
 ## Quality Sweep Log
 
+### 2026-12-31 (Pack Library) — 3,608-tune harvest streamed on demand
+- **Harvest:** three passes over 23 tracker sites (Modland, Amiga Music Preservation mirrors, SNES/Genesis/SID archives) produced 3,838 files / 856 MB; every file was re-validated with the app's own `MAGIC`/`magicOk()` (`validate.js`) rather than by extension, leaving **3,608** playable tunes.
+- **Two packs from one validated set:** `seed/` (full, 869 MB, `seedCap 200`) for web/LAN/desktop, and `seed_apk/` (round-robin across formats, ≤520 files / 62 MiB) so the Android `assets` folder and the portable binary stay small. Both are gitignored and shipped only in local builds.
+- **Pack Library (`PackLib`, SECTION 3b2):** the Saved Library still imports `seedCap` (200) up front; the rest is listed in a new Advanced → Folders & Library card, paged `PAGE:120` with title/author/format search and a `Show 120 more` button. Rows carry the `EXT_MAP[ext].chip` label, or `unsupported` for the few harvested formats outside `SUPPORTED_EXTS`.
+- **Nothing duplicated:** `App.loadAndPlayBytes` persists a pack track into `ChromaTrackDB` the moment it is played, so 3,608 tunes cost one `manifest.json` request until you actually listen.
+- **Progressive disclosure kept:** `#packCard` ships `hidden`; `PackLib.adopt()` un-hides it only when `seed/manifest.json` parses, so the public demo (no corpus) shows no dead section.
+- **Desktop:** `desktop/build.sh` stages `seed_apk` into the embedded FS (~69 MB binaries); `main.go` prefers a real `seed/` folder beside `SAKplayer.exe`/`sakplayer-linux` and streams `/seed/` from `http.Dir`, so a desktop install can carry all 3,608 tunes without a 900 MB binary.
+- **Android:** `android/build.sh` bundles `SEED_DIR` (default `../seed_apk`) into `assets/web/seed`.
+- **Verified:** web dev `:8321` and LAN `:8123/sakplayer/` serve manifest + tracks (200); linux binary streams from the embedded pack (`/seed/manifest.json` 200, 25,696-byte `.it` 200) and from an external `seed/` override (3,608-entry manifest, 119,948-byte `.s3m` 200); APK 1.2.0 on emulator AVD `a30` shows `Pack Library 520 TRACKS`, plays `12F - pacmania.IT` and it appears as the newest Saved row; with no `seed/` folder the card stays hidden and there are no console errors.
+
 ### 2026-12-31 (latest) — Real demoscene library replaces synthetic demo modules
 - **Source:** 20 modules pulled from Modland (`https://ftp.modland.com/pub/modules/<Format>/<Artist>/`) — ProTracker, FT2, ST2/ST3, Impulse Tracker, MPTM, Composer 669, OctaMED, Oktalyzer, MultiTracker. Loose files in `music/` + generated `manifest.json` (`baseUrl: music/`), sizes 33–380 KB; provenance/licence table in `music/README.md`.
 - **Demo chips are real now:** `BUILTIN_DEMOS.trackers` and `.amiga` carry a `url:` pointing into `music/`; `App.playBuiltinDemo()` fetches it through `App.fetchDemoBytes()` (page-relative, `magicOk()`-gated) and falls back to `item.gen()` when the fetch fails or the header is wrong. All other categories (OPL FM, consoles, exotic, MIDI) keep their offline synthesised demos.

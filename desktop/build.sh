@@ -18,6 +18,12 @@ rm -rf web
 mkdir -p web dist
 cp ../index.html web/index.html
 cp -al ../music ../plugins web/ 2>/dev/null || cp -r ../music ../plugins web/
+# Bonus pack embedded in the binary (size-capped subset). A full `seed/` folder
+# placed next to the executable overrides it at runtime, so the portable build
+# stays around 70 MB while the desktop install can carry the whole library.
+if [ -d ../seed_apk ]; then
+  cp -al ../seed_apk web/seed 2>/dev/null || cp -r ../seed_apk web/seed
+fi
 
 ldflags="-s -w"
 case "$TARGET" in

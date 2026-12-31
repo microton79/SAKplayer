@@ -53,12 +53,16 @@ mkdir -p build/classes build/dex build/apk dist assets/web
 cp ../index.html assets/web/
 cp -r ../music assets/web/
 cp -r ../plugins assets/web/
-# Optional local seed library (gitignored: 300 tracker tunes, hosted/APK builds only).
-if [ -f ../seed/manifest.json ]; then
-  cp -r ../seed assets/web/
-  echo "== seed pack bundled: $(ls ../seed/music | wc -l) tunes"
+# Optional local pack (gitignored: harvested tracker tunes, hosted/APK builds only).
+# The APK always takes the size-capped subset (seed_apk/) so the download stays
+# under ~65 MB; set SEED_DIR to bundle a different pack.
+SEED_DIR="${SEED_DIR:-../seed_apk}"
+[ -d "$SEED_DIR" ] || SEED_DIR="../seed"
+if [ -f "$SEED_DIR/manifest.json" ]; then
+  cp -r "$SEED_DIR" assets/web/seed
+  echo "== pack bundled from $SEED_DIR: $(ls assets/web/seed/music | wc -l) tunes"
 else
-  echo "== no seed pack next to index.html (clean build)"
+  echo "== no pack next to index.html (clean build)"
 fi
 du -sh assets/web
 
