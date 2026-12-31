@@ -1,0 +1,12 @@
+services:
+  chromatrack:
+    build: .
+    container_name: chromatrack
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      # Lazy-loaded WASM cores & plugin-manifest.json (Read-Only)
+      - ./plugins:/usr/share/nginx/html/plugins:ro
+      # Optional: Mount a local music/tracker library and pull it via "/music/" in SAKplayer
+      - ./music:/usr/share/nginx/html/music:ro

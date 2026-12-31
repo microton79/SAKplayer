@@ -1,0 +1,10 @@
+{
+  "name": "ChromaTrack Local Archive",
+  "baseUrl": "/music/",
+  "files": [
+    "demos/neon_horizons.mod",
+    "chiptunes/commando.sid",
+    "fm/e1m1.imf",
+    "packs/amiga_classics.zip"
+  ]
+}
