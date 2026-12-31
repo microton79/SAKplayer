@@ -1,0 +1,37 @@
+{
+  "RT_GROUP_ICON": {
+    "APP": {
+      "0000": [
+        "icon-16.png",
+        "icon-24.png",
+        "icon-32.png",
+        "icon-48.png",
+        "icon-64.png",
+        "icon-128.png",
+        "icon-256.png"
+      ]
+    }
+  },
+  "RT_VERSION": {
+    "#1": {
+      "0000": {
+        "fixed": {
+          "file_version": "1.0.0.0",
+          "product_version": "1.0.0.0"
+        },
+        "info": {
+          "0409": {
+            "CompanyName": "microton79",
+            "FileDescription": "SAKplayer \u2014 Swiss Army Knife Player",
+            "FileVersion": "1.0.0",
+            "InternalName": "SAKplayer",
+            "LegalCopyright": "MIT License",
+            "OriginalFilename": "SAKplayer.exe",
+            "ProductName": "SAKplayer",
+            "ProductVersion": "1.0.0"
+          }
+        }
+      }
+    }
+  }
+}

@@ -3,8 +3,10 @@
 **SAKplayer** (Swiss Army Knife player — the project was called *ChromaTrack* until the first public release)
 is a universal audio, tracker, AdLib OPL2 FM, retro chiptune and exotic format web player — packaged as a single, zero-dependency `index.html` with optional Docker + WASM plugin hosting.
 
+**Play it now:** <https://microton79.github.io/SAKplayer/> · **Windows download:** [Releases](../../releases/latest) (`SAKplayer.exe`, no install, no runtime).
+
 ## Highlights
-- **68+ Supported Formats:** Classic trackers (`.MOD`, `.S3M`, `.XM`, `.IT`, `.UMX`, `.MED`, `.OKT`, `.AHX`), DOS AdLib OPL2 FM (`.DRO`, `.IMF`, `.HSC`, `.RAD`, `.CMF`, `.LDS`), retro consoles & computers (`.SID`, `.NSF`, `.SAP`, `.VGM`/`.VGZ`, `.YM`, `.PSG`, `.SPC`), exotic pack (`.VTX`, `.PT3`, `.S98`, `.8SVX`, `.VOC`, `.RTTTL` with FPV BLHeli_S 4-motor harmony), MIDI/Text (`.MID`, `.ABC`, `.MML`), retro PCM (`.AIFF`, `.AU`), native Hi-Fi audio, `.ZIP` auto-extraction, and lazy-loaded WASM plugin routing.
+- **69 Supported Formats:** Classic trackers (`.MOD`, `.S3M`, `.XM`, `.IT`, `.UMX`, `.MED`, `.OKT`, `.AHX`), DOS AdLib OPL2 FM (`.DRO`, `.IMF`, `.HSC`, `.RAD`, `.CMF`, `.LDS`), retro consoles & computers (`.SID`, `.NSF`, `.SAP`, `.VGM`/`.VGZ`, `.YM`, `.PSG`, `.SPC`), exotic pack (`.VTX`, `.PT3`, `.S98`, `.8SVX`, `.VOC`, `.RTTTL` with FPV BLHeli_S 4-motor harmony), MIDI/Text (`.MID`, `.ABC`, `.MML`), retro PCM (`.AIFF`, `.AU`), native Hi-Fi audio, `.ZIP` auto-extraction, and lazy-loaded WASM plugin routing.
 - **31 Built-In Binary & Text Demos:** Instantly playable across 6 category tabs (*Trackers*, *Amiga & DOS*, *AdLib / OPL FM*, *Retro Consoles*, *Exotic Pack*, *MIDI & Hi-Fi*).
 - **Eyecandy Progressive UI:** Starts in an ultra-compact, above-the-fold **Simple Mode** with 5 curated themes (*Obsidian Neon*, *Synthwave 84*, *Emerald Cyber*, *Amiga Workbench Pro*, *Warm Analog Studio*), audio-reactive aurora backdrop, optional **CRT Bloom**, and a 6-mode 60fps visualizer. Toggle **Advanced** (`A`) for the 6-tab Studio Suite.
 - **Persistent Library & Folder Pulling:** Automatically caches loaded/dropped/extracted files in IndexedDB (`ChromaTrackDB` v2 — the database name is kept from the pre-rename builds so existing libraries keep working) and supports **Link Local Folder** (File System Access API), **Device Folder Import**, and **Remote / NAS Folder URL** pulling.
@@ -27,6 +29,15 @@ Open `http://localhost:8080`.
 - Verify `COOP/COEP: Active` under **Advanced -> 6. Queue & WASM Plugins**.
 - Place local audio/tracker files in `./music/` and pull them inside SAKplayer via **Folders -> Remote / NAS Folder URL -> `music/`** (page-relative, so it also works under a sub-path such as `/sakplayer/`).
 - `music/` ships 20 freely downloadable Modland modules; nine of them also back the Simple-Mode demo chips (`Trackers`, `Amiga & DOS`), which fetch from `music/` and fall back to the built-in synth demo when the folder is missing.
+
+### Option C: Windows `.exe` (No Install)
+```text
+Releases -> SAKplayer.exe -> double-click
+```
+`desktop/` embeds `index.html`, `music/` and `plugins/` into one ~11 MB x64 binary: it serves them on
+`127.0.0.1` (loopback only) with the same `COOP`/`COEP`/`CORP` headers as `nginx.conf`, opens Edge/Chrome
+in chromeless `--app` mode and quits when that window closes. Rebuild from source with
+`cd desktop && ./build.sh windows` (Go toolchain only, no Wine, no Windows SDK).
 
 > **HTTPS Note for LAN / Server Hosting:** Browsers only enable `window.crossOriginIsolated` (`SharedArrayBuffer` for multi-threaded WASM cores) on `http://localhost` or **HTTPS**. When hosting on a home server or NAS, serve SAKplayer behind a TLS reverse proxy (Nginx Proxy Manager, Caddy, Traefik, or Cloudflare Tunnel).
 

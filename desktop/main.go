@@ -1,0 +1,249 @@
+// SAKplayer desktop wrapper.
+//
+// Embeds the whole web app (index.html + music/ + plugins/) into one native
+// binary, serves it from 127.0.0.1 on a loopback-only port with the
+// cross-origin-isolation headers the WASM core needs, and opens the player in
+// a chromeless app window (Edge/Chrome --app) or the default browser.
+//
+// Build a Windows binary from Linux:
+//   ./build.sh windows      -> dist/SAKplayer.exe
+package main
+
+import (
+	"embed"
+	"flag"
+	"fmt"
+	"io/fs"
+	"mime"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+)
+
+//go:embed all:web
+var webFS embed.FS
+
+const (
+	appName     = "SAKplayer"
+	appVersion  = "1.0.0"
+	firstPort   = 47821
+	portTries   = 10
+	idleTimeout = 45 * time.Minute // only used when we cannot watch the browser process
+)
+
+func main() {
+	port := flag.Int("port", firstPort, "preferred loopback port")
+	noOpen := flag.Bool("no-open", false, "serve only, do not launch a browser")
+	keepAlive := flag.Bool("keep-alive", false, "never exit on idle (default when -no-open)")
+	printURL := flag.Bool("url", false, "print the URL and exit")
+	flag.Parse()
+
+	root, err := fs.Sub(webFS, "web")
+	if err != nil {
+		fatal(err)
+	}
+	if _, err := fs.Stat(root, "index.html"); err != nil {
+		fatal(fmt.Errorf("embedded app is incomplete: %w", err))
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "%s %s\n", appName, appVersion)
+	})
+	mux.Handle("/", handler(root))
+
+	// Second launch: a SAKplayer is already serving -> just show it again.
+	for i := 0; i < portTries; i++ {
+		if p := *port + i; isOurServer(p) {
+			url := fmt.Sprintf("http://127.0.0.1:%d/index.html", p)
+			logf("%s already running on %s", appName, url)
+			openBrowser(url)
+			select {}
+		}
+	}
+
+	ln, actualPort, err := listen(*port)
+	if err != nil {
+		fatal(err)
+	}
+	url := fmt.Sprintf("http://127.0.0.1:%d/index.html", actualPort)
+	if *printURL {
+		fmt.Println(url)
+		return
+	}
+
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 15 * time.Second}
+	go func() {
+		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
+			fatal(err)
+		}
+	}()
+	logf("%s %s listening on %s", appName, appVersion, url)
+
+	if *noOpen {
+		select {} // run until killed
+	}
+
+	browser := openBrowser(url)
+	if browser != nil {
+		// The app window closing is the cleanest exit signal we have.
+		_ = browser.Wait()
+		logf("browser exited, shutting down")
+		return
+	}
+	if *keepAlive {
+		select {}
+	}
+	logf("no watched browser process; idle timeout %s", idleTimeout)
+	idleLoop(&lastHit)
+}
+
+var lastHit atomic.Int64 // unix seconds of the most recent request
+
+func idleLoop(last *atomic.Int64) {
+	for {
+		time.Sleep(30 * time.Second)
+		if time.Since(time.Unix(last.Load(), 0)) > idleTimeout {
+			logf("idle for %s, shutting down", idleTimeout)
+			return
+		}
+	}
+}
+
+func handler(root fs.FS) http.Handler {
+	files := http.FileServer(http.FS(root))
+	registerMIME()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		lastHit.Store(time.Now().Unix())
+		// Cross-origin isolation: required for SharedArrayBuffer / threaded WASM.
+		w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
+		w.Header().Set("Cross-Origin-Embedder-Policy", "require-corp")
+		w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
+		w.Header().Set("Cache-Control", "no-cache")
+		// http.FileServer redirects "/index.html" to "./" (and serves the
+		// directory index for "/" itself), so hand it the canonical path.
+		if p := path.Clean(r.URL.Path); strings.HasSuffix(p, "/index.html") {
+			http.Redirect(w, r, strings.TrimSuffix(p, "index.html"), http.StatusMovedPermanently)
+			return
+		}
+		files.ServeHTTP(w, r)
+	})
+}
+
+func registerMIME() {
+	table := map[string]string{
+		".html": "text/html; charset=utf-8",
+		".js":   "text/javascript; charset=utf-8",
+		".json": "application/json",
+		".wasm": "application/wasm",
+		".css":  "text/css; charset=utf-8",
+		".md":   "text/markdown; charset=utf-8",
+	}
+	for _, ext := range []string{".mod", ".s3m", ".xm", ".it", ".mptm", ".mtm", ".stm", ".669", ".med",
+		".mmd0", ".mmd1", ".okt", ".oct", ".umx", ".dro", ".imf", ".hsc", ".rad", ".cmf", ".lds",
+		".sid", ".nsf", ".sap", ".vgm", ".vgz", ".ym", ".psg", ".spc", ".vtx", ".pt3", ".s98",
+		".8svx", ".voc", ".rtttl", ".mid", ".abc", ".mml", ".aiff", ".au", ".zip"} {
+		table[ext] = "application/octet-stream"
+	}
+	for ext, typ := range table {
+		_ = mime.AddExtensionType(ext, typ)
+	}
+}
+
+func listen(preferred int) (net.Listener, int, error) {
+	for i := 0; i < portTries; i++ {
+		p := preferred + i
+		ln, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(p))
+		if err == nil {
+			return ln, p, nil
+		}
+	}
+	return nil, 0, fmt.Errorf("no free loopback port in %d..%d", preferred, preferred+portTries-1)
+}
+
+// isOurServer reports whether the SAKplayer already answers on p (second launch).
+func isOurServer(p int) bool {
+	c := &http.Client{Timeout: 700 * time.Millisecond}
+	res, err := c.Get("http://127.0.0.1:" + strconv.Itoa(p) + "/health")
+	if err != nil {
+		return false
+	}
+	defer res.Body.Close()
+	buf := make([]byte, 64)
+	n, _ := res.Body.Read(buf)
+	return strings.HasPrefix(string(buf[:n]), appName)
+}
+
+func openBrowser(url string) *exec.Cmd {
+	switch runtime.GOOS {
+	case "windows":
+		profile := filepath.Join(os.TempDir(), "sakplayer-profile")
+		candidates := []string{
+			filepath.Join(os.Getenv("ProgramFiles(x86)"), `Microsoft\Edge\Application\msedge.exe`),
+			filepath.Join(os.Getenv("ProgramFiles"), `Microsoft\Edge\Application\msedge.exe`),
+			filepath.Join(os.Getenv("ProgramFiles"), `Google\Chrome\Application\chrome.exe`),
+			filepath.Join(os.Getenv("ProgramFiles(x86)"), `Google\Chrome\Application\chrome.exe`),
+			filepath.Join(os.Getenv("LOCALAPPDATA"), `Google\Chrome\Application\chrome.exe`),
+		}
+		for _, exe := range candidates {
+			if st, err := os.Stat(exe); err != nil || st.IsDir() {
+				continue
+			}
+			cmd := exec.Command(exe, "--app="+url, "--window-size=1120,880",
+				"--user-data-dir="+profile, "--no-first-run", "--no-default-browser-check")
+			if err := cmd.Start(); err == nil {
+				logf("app window: %s", exe)
+				return cmd
+			}
+		}
+		// Fall back to the system default browser (no watched process).
+		if err := exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start(); err == nil {
+			logf("default browser")
+			return nil
+		}
+	case "darwin":
+		if err := exec.Command("open", url).Start(); err == nil {
+			return nil
+		}
+	default:
+		for _, opener := range []string{"xdg-open", "firefox", "chromium", "google-chrome"} {
+			if _, err := exec.LookPath(opener); err == nil {
+				if err := exec.Command(opener, url).Start(); err == nil {
+					return nil
+				}
+			}
+		}
+	}
+	logf("could not launch a browser; open %s manually", url)
+	return nil
+}
+
+func logf(format string, args ...any) {
+	line := fmt.Sprintf("%s %s\n", time.Now().Format("2006-01-02 15:04:05"), fmt.Sprintf(format, args...))
+	os.Stderr.WriteString(line)
+	if f, err := os.OpenFile(logPath(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+		f.WriteString(line)
+		f.Close()
+	}
+}
+
+func logPath() string {
+	if dir, err := os.UserCacheDir(); err == nil {
+		_ = os.MkdirAll(dir, 0o755)
+		return filepath.Join(dir, "sakplayer.log")
+	}
+	return filepath.Join(os.TempDir(), "sakplayer.log")
+}
+
+func fatal(err error) {
+	logf("fatal: %v", err)
+	os.Exit(1)
+}
