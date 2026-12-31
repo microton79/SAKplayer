@@ -21,8 +21,14 @@ cp -al ../music ../plugins web/ 2>/dev/null || cp -r ../music ../plugins web/
 # Bonus pack embedded in the binary (size-capped subset). A full `seed/` folder
 # placed next to the executable overrides it at runtime, so the portable build
 # stays around 70 MB while the desktop install can carry the whole library.
+# The embedded copy is stored gzip-compressed ("<name>.gz"): tracker payloads are
+# sample data, so this costs ~35% less binary size and main.go serves them with
+# Content-Encoding: gzip, which every browser unpacks transparently.
 if [ -d ../seed_apk ]; then
-  cp -al ../seed_apk web/seed 2>/dev/null || cp -r ../seed_apk web/seed
+  # A real copy, not a hardlink: gzip rewrites its input and hardlinked pack files
+  # would either be refused or mutate ../seed_apk.
+  cp -r ../seed_apk web/seed
+  find web/seed -type f -print0 | xargs -0 -P 4 -n 1 gzip -9
 fi
 
 ldflags="-s -w"

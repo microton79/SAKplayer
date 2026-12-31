@@ -63,9 +63,18 @@ Two things happen on first run through the normal `ChromaTrackDB` path (the same
   title/author/format search. A pack track is fetched only when you play it, and it is written into
   Saved Tracks at that moment — so 3,600+ tunes cost the page a single `manifest.json` request.
 
-`desktop/build.sh` bundles `seed_apk/` into the portable executable (~69 MB); a real `seed/` folder
+`desktop/build.sh` bundles `seed_apk/` into the portable executable (~48 MB); a real `seed/` folder
 dropped next to `SAKplayer.exe` / `sakplayer-linux` takes precedence and is streamed from disk instead.
 `android/build.sh` bundles `SEED_DIR` (default `../seed_apk`, capped subset) into the APK `assets`.
+
+**Compression.** Tracker modules are mostly sample data, so they only compress to ~57–65 % of their
+size — and the APK already deflates its assets, so nothing is gained twice there. Where gzip does pay
+off it is used: `desktop/build.sh` stores the embedded pack as `<name>.gz` and `main.go` serves it with
+`Content-Encoding: gzip` (falling back to inflating in-process for clients that don't accept gzip), which
+keeps the binaries at ~48 MB instead of ~69 MB; the shared web server gzips module payloads on the wire
+(`MODULE_EXT` in `web/server.js`), which cuts roughly 43 % off what a phone downloads from the LAN pack.
+An external `seed/` on disk is served as-is.
+
 Nothing is fetched from the network host; when `seed/manifest.json` is absent (as on the public demo)
 the Pack Library card stays hidden and the seed import is a silent no-op. This repo deliberately ships
 **no** seed or pack corpus.

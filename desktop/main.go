@@ -10,9 +10,11 @@
 package main
 
 import (
+	"compress/gzip"
 	"embed"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"mime"
 	"net"
@@ -144,8 +146,15 @@ func handler(root fs.FS, localSeed string) http.Handler {
 		w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
 		w.Header().Set("Cache-Control", "no-cache")
 		// External pack (full library on disk) takes precedence over the embedded one.
-		if localSeed != "" && strings.HasPrefix(r.URL.Path, "/seed/") {
-			http.StripPrefix("/seed/", http.FileServer(http.Dir(localSeed))).ServeHTTP(w, r)
+		if strings.HasPrefix(r.URL.Path, "/seed/") {
+			if localSeed != "" {
+				http.StripPrefix("/seed/", http.FileServer(http.Dir(localSeed))).ServeHTTP(w, r)
+				return
+			}
+			if serveEmbeddedSeed(w, r, root) {
+				return
+			}
+			http.NotFound(w, r)
 			return
 		}
 		// http.FileServer redirects "/index.html" to "./" (and serves the
@@ -156,6 +165,64 @@ func handler(root fs.FS, localSeed string) http.Handler {
 		}
 		files.ServeHTTP(w, r)
 	})
+}
+
+// serveEmbeddedSeed answers /seed/* from the pack compiled into the binary.
+// build.sh stores every pack file gzip-compressed as "<name>.gz", because the
+// samples inside tracker modules compress to about two thirds of their size and
+// the go:embed payload is the bulk of the executable. Browsers decompress on the
+// fly for Content-Encoding: gzip, so the web app is untouched; clients that do
+// not advertise gzip get the payload inflated here instead.
+func serveEmbeddedSeed(w http.ResponseWriter, r *http.Request, root fs.FS) bool {
+	name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+	if name == "" || strings.HasSuffix(name, "/") {
+		return false
+	}
+	// An uncompressed copy wins, so a dev tree (seed/ copied verbatim) still works.
+	if f, err := root.Open(name); err == nil {
+		defer f.Close()
+		if st, err := f.Stat(); err == nil && !st.IsDir() {
+			if rs, ok := f.(io.ReadSeeker); ok {
+				http.ServeContent(w, r, path.Base(name), st.ModTime(), rs)
+				return true
+			}
+		}
+	}
+	f, err := root.Open(name + ".gz")
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || st.IsDir() {
+		return false
+	}
+	ctype := mime.TypeByExtension(path.Ext(name))
+	if ctype == "" {
+		ctype = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Vary", "Accept-Encoding")
+	if r.Method == http.MethodHead {
+		if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			w.Header().Set("Content-Encoding", "gzip")
+			w.Header().Set("Content-Length", strconv.FormatInt(st.Size(), 10))
+		}
+		return true
+	}
+	if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Set("Content-Length", strconv.FormatInt(st.Size(), 10))
+		_, _ = io.Copy(w, f)
+		return true
+	}
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		return false
+	}
+	defer zr.Close()
+	_, _ = io.Copy(w, zr)
+	return true
 }
 
 func registerMIME() {

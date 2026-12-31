@@ -33,6 +33,13 @@
 
 ## Quality Sweep Log
 
+### 2026-12-31 (gzip) — binaries 69 → 48 MB, LAN wire −43 %
+- **Measured first:** per-file gzip on a 150-file sample of `seed/music` gives 64.6 % (837 MB → ~540 MB); LZMA/7z would give 57 % and a solid archive ~43–50 %, but browsers cannot decode either natively (`DecompressionStream` = gzip/deflate only), so gzip was chosen: it is free on every platform the app ships to.
+- **Desktop:** `desktop/build.sh` now copies (not hardlinks) `seed_apk/` into the embedded tree and compresses every staged file to `<name>.gz`; `main.go` gained `serveEmbeddedSeed()`, which maps `/seed/<name>` onto `<name>.gz`, answers with `Content-Encoding: gzip` + `Vary` for clients that accept it, and otherwise inflates in-process. `SAKplayer.exe` 72,201,216 → **50,256,384 B**; `sakplayer-linux` 71,942,328 → **49,995,960 B**.
+- **Web/LAN:** `web/server.js` learned `MODULE_EXT` (all 48 tracker/chiptune extensions, `.vgz` excluded) and now gzips those payloads even though their MIME type is `audio/*` — the first attempt keyed off `application/octet-stream` and silently skipped every `.mod`. Range requests stay uncompressed (audio seeking untouched).
+- **APK deliberately unchanged:** Android's zip already deflates the pack (59.0 → 37.2 MB), so pre-gzipping gains nothing and only risks sideload regressions.
+- **Verified:** `:8431` (fresh linux binary) serves `seed/manifest.json` gzip 8,314 B / identity 26,049 B, bytes identical after inflation; `12F - pacmania.it` plays from the gzipped embedded pack in a real browser (0 console errors); LAN `:8123/sakplayer/` returns `Content-Encoding: gzip` for `.xm` (14,010 → 7,551 B), `206` range still raw, 40 random files 9.2 → 5.3 MB (−43 %), Pack Library badge 3,608 and playback confirmed; `git check-ignore` confirms `desktop/web/` stays out of the repo.
+
 ### 2026-12-31 (Pack Library) — 3,608-tune harvest streamed on demand
 - **Harvest:** three passes over 23 tracker sites (Modland, Amiga Music Preservation mirrors, SNES/Genesis/SID archives) produced 3,838 files / 856 MB; every file was re-validated with the app's own `MAGIC`/`magicOk()` (`validate.js`) rather than by extension, leaving **3,608** playable tunes.
 - **Two packs from one validated set:** `seed/` (full, 869 MB, `seedCap 200`) for web/LAN/desktop, and `seed_apk/` (round-robin across formats, ≤520 files / 62 MiB) so the Android `assets` folder and the portable binary stay small. Both are gitignored and shipped only in local builds.
