@@ -3,7 +3,7 @@
 **SAKplayer** (Swiss Army Knife player — the project was called *ChromaTrack* until the first public release)
 is a universal audio, tracker, AdLib OPL2 FM, retro chiptune and exotic format web player — packaged as a single, zero-dependency `index.html` with optional Docker + WASM plugin hosting.
 
-**Play it now:** <https://microton79.github.io/SAKplayer/> · **Windows download:** [Releases](../../releases/latest) (`SAKplayer.exe`, no install, no runtime).
+**Play it now:** <https://microton79.github.io/SAKplayer/> · **Downloads:** [Releases](../../releases/latest) — `SAKplayer.exe` (Windows), `sakplayer-linux` (Linux), `SAKplayer.apk` (Android 7.0+).
 
 ## Highlights
 - **69 Supported Formats:** Classic trackers (`.MOD`, `.S3M`, `.XM`, `.IT`, `.UMX`, `.MED`, `.OKT`, `.AHX`), DOS AdLib OPL2 FM (`.DRO`, `.IMF`, `.HSC`, `.RAD`, `.CMF`, `.LDS`), retro consoles & computers (`.SID`, `.NSF`, `.SAP`, `.VGM`/`.VGZ`, `.YM`, `.PSG`, `.SPC`), exotic pack (`.VTX`, `.PT3`, `.S98`, `.8SVX`, `.VOC`, `.RTTTL` with FPV BLHeli_S 4-motor harmony), MIDI/Text (`.MID`, `.ABC`, `.MML`), retro PCM (`.AIFF`, `.AU`), native Hi-Fi audio, `.ZIP` auto-extraction, and lazy-loaded WASM plugin routing.
@@ -38,6 +38,18 @@ Releases -> SAKplayer.exe -> double-click
 `127.0.0.1` (loopback only) with the same `COOP`/`COEP`/`CORP` headers as `nginx.conf`, opens Edge/Chrome
 in chromeless `--app` mode and quits when that window closes. Rebuild from source with
 `cd desktop && ./build.sh windows` (Go toolchain only, no Wine, no Windows SDK).
+
+### Option D: Android `.apk`
+```text
+Releases -> SAKplayer.apk -> allow install from unknown sources -> install
+```
+`android/` is a native `WebView` shell (no Gradle, no AndroidX): it serves `index.html`, `music/` and
+`plugins/` out of `assets/web` through `shouldInterceptRequest()` on the synthetic origin
+`http://127.0.0.1:47821` — same headers as the desktop wrapper, but **no socket is opened** and nothing
+leaves the device. That synthetic origin (instead of `file://`) is what keeps `SharedArrayBuffer`, the
+WASM tracker core, IndexedDB (`ChromaTrackDB`, in the app's private data dir) and the file picker working.
+Rebuild with `cd android && ./build.sh` (needs an Android SDK build-tools + platform jar + a JDK;
+the release key is generated once outside the repo in `~/.keys/sakplayer-android/`).
 
 > **HTTPS Note for LAN / Server Hosting:** Browsers only enable `window.crossOriginIsolated` (`SharedArrayBuffer` for multi-threaded WASM cores) on `http://localhost` or **HTTPS**. When hosting on a home server or NAS, serve SAKplayer behind a TLS reverse proxy (Nginx Proxy Manager, Caddy, Traefik, or Cloudflare Tunnel).
 

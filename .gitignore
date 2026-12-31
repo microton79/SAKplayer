@@ -27,3 +27,9 @@ dist/
 desktop/web/
 desktop/dist/
 desktop/*.syso
+
+# Android wrapper build artifacts (source in android/, assets staged by build.sh)
+android/build/
+android/assets/
+android/dist/
+android/*.keystore
