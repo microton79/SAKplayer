@@ -8,7 +8,7 @@ User Input (File Picker / Drag-Drop / FSAA Folder / Remote URL / ZIP / Built-in 
 [ZIP Auto-Extractor] ──(if .zip)──► Extract STORE/DEFLATE entries ──► LibraryDB.saveTrack()
         │
         ▼
-[LibraryDB (ChromaTrackDB v2)] ──► Deduplicate (name::size) & Persist ArrayBuffer
+[LibraryDB (ChromaTrackDB v3)] ──► Deduplicate (name::size) & Persist ArrayBuffer
         │
         ▼
 [App.loadAndPlayBytes(name, u8, opts)] ──► Format Dispatch via EXT_MAP[ext]
@@ -59,13 +59,16 @@ byte-pattern fallback. The WASM branch adds `state.wasmEngine` and the HUD `WASM
 
 ## 3. Persistent Storage Schema
 
-### IndexedDB (`ChromaTrackDB`, version `2`)
+### IndexedDB (`ChromaTrackDB`, version `3`)
 | Object Store | Key Path | Indexes | Record Shape |
 | :--- | :--- | :--- | :--- |
 | `tracks` | `id` | `name` | `{ id: "name::size", name, ext, size, source, addedAt, data: ArrayBuffer }` |
 | `folders` | `id` | — | `{ id: "dir::<name>", name, handle: FileSystemDirectoryHandle, linkedAt }` |
+| `playlists` | `id` | — | `{ id: "pl::<stamp><rand>", name, createdAt, items: [{ trackId, name, ext, size, title, author, tracker, channels, samples, orders, from }] }` |
 
-- **Fallback:** If `indexedDB` is unavailable or throws `SecurityError`, `LibraryDB.memoryOnly` switches to `true` and transparently stores records in `memTracks` and `memFolders` (`Map`).
+- **Fallback:** If `indexedDB` is unavailable or throws `SecurityError`, `LibraryDB.memoryOnly` switches to `true` and transparently stores records in `memTracks`, `memFolders` and `memPlaylists` (`Map`).
+- **Playlists reference tracks by `trackId`** and keep the header metadata read at build time; `Playlists.refreshMeta` re-reads it from the stored bytes. `LibraryDB.clearTracks` clears the `playlists` store too, and playback skips entries whose track is no longer saved.
+- **Header metadata (`TrackMeta`, SECTION 5a)** parses each module's own title/author/tracker/channels from the file bytes (MOD/M15/XM/S3M/IT/MTM/669/OKT/ULT/FAR/GDM/AHX), bounds-checked and printable-filtered; anything unreadable falls back to `"Artist - Title.ext"` from the filename.
 
 ### `localStorage` (`chromatrack_prefs_v2`)
 Stores lightweight JSON preferences: `{ theme, vizMode, volume, crtBloom, pluginBaseUrl, remoteUrl, wasmTracker }`.

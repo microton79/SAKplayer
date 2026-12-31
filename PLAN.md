@@ -29,7 +29,7 @@
 
 ### Phase 9 — Library & Export Utilities
 - [ ] **T9.1 (WAV Export):** Render any tracker, OPL2 FM, or chiptune track via `OfflineAudioContext` and download as 16-bit PCM `.WAV`.
-- [ ] **T9.2 (Playlist Export/Import):** Export/import `.M3U` / JSON playlists and tag/favorite filters inside `ChromaTrackDB` v3.
+- [ ] **T9.2 (Playlist Export/Import):** Export/import `.M3U` / JSON playlists and tag/favorite filters inside `ChromaTrackDB` v3. **M3U export landed with the playlist builder (`Playlists.exportM3u`); import and tags still open.**
 
 ## Quality Sweep Log
 

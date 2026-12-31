@@ -1,7 +1,7 @@
 # AGENTS.md — SAKplayer Multi-Agent Engineering Contract
 
 ## 1. Project Identity
-**SAKplayer** is a zero-dependency, single-file (`index.html`) universal web audio, tracker, OPL2 FM, retro chiptune, and exotic format player with progressive disclosure (**Simple Mode** default + **Advanced Studio** toggle), persistent IndexedDB storage (`ChromaTrackDB` v2), folder pulling, and lazy-loaded WASM plugin support.
+**SAKplayer** is a zero-dependency, single-file (`index.html`) universal web audio, tracker, OPL2 FM, retro chiptune, and exotic format player with progressive disclosure (**Simple Mode** default + **Advanced Studio** toggle), persistent IndexedDB storage (`ChromaTrackDB` v3), folder pulling, and lazy-loaded WASM plugin support.
 
 ## 2. Role Separation (Two-Agent Workflow)
 
@@ -28,7 +28,7 @@
    - `<input type="file" id="fileInput" multiple>` MUST NEVER have a restrictive `accept="..."` attribute (mobile OS file pickers block `.mod`, `.sid`, `.vtx`, `.s98`, `.imf` if `accept` is set).
    - Layout must enforce `100dvh`, `viewport-fit=cover`, `env(safe-area-inset-*)`, `overflow-x: hidden`, and Pointer Events scrubbing.
 4. **Persistence & Graceful Fallback:**
-   - Every user-loaded, dropped, ZIP-extracted, or folder-pulled file is auto-saved to IndexedDB (`ChromaTrackDB` v2) with deterministic deduplication (`${name.toLowerCase()}::${size}`).
+   - Every user-loaded, dropped, ZIP-extracted, or folder-pulled file is auto-saved to IndexedDB (`ChromaTrackDB` v3) with deterministic deduplication (`${name.toLowerCase()}::${size}`).
    - If IndexedDB is blocked (private mode / sandbox iframe), fallback silently to in-memory Maps without crashing.
 5. **Nginx Header Inheritance:**
    - Every `location` block in `nginx.conf` that defines `add_header` MUST repeat `Cross-Origin-Opener-Policy`, `Cross-Origin-Embedder-Policy`, and `Cross-Origin-Resource-Policy` so `window.crossOriginIsolated` stays `true`.
@@ -48,7 +48,7 @@ When editing `index.html`, jump directly to these section markers:
 - **JavaScript:**
   - `// === SECTION 1: FORMAT REGISTRY, STATE & UTILITIES ===`
   - `// === SECTION 2: AUDIO GRAPH & SYNCHRONOUS MOBILE UNLOCK ===`
-  - `// === SECTION 3: PERSISTENT INDEXEDDB LIBRARY (ChromaTrackDB v2) & PREFS ===`
+  - `// === SECTION 3: PERSISTENT INDEXEDDB LIBRARY (ChromaTrackDB v3) & PREFS ===`
   - `// === SECTION 4: PURE-JS ZIP & GZIP EXTRACTOR ===`
   - `// === SECTION 5: BINARY PARSERS & MULTI-ENGINE SYNTHESIZERS ===`
   - `// === SECTION 6: BUILT-IN REAL BINARY & TEXT DEMOS ===`
