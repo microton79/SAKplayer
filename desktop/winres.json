@@ -16,19 +16,19 @@
     "#1": {
       "0000": {
         "fixed": {
-          "file_version": "1.0.0.0",
-          "product_version": "1.0.0.0"
+          "file_version": "1.1.0.0",
+          "product_version": "1.1.0.0"
         },
         "info": {
           "0409": {
             "CompanyName": "microton79",
             "FileDescription": "SAKplayer \u2014 Swiss Army Knife Player",
-            "FileVersion": "1.0.0",
+            "FileVersion": "1.1.0",
             "InternalName": "SAKplayer",
             "LegalCopyright": "MIT License",
             "OriginalFilename": "SAKplayer.exe",
             "ProductName": "SAKplayer",
-            "ProductVersion": "1.0.0"
+            "ProductVersion": "1.1.0"
           }
         }
       }

@@ -33,7 +33,7 @@ var webFS embed.FS
 
 const (
 	appName     = "SAKplayer"
-	appVersion  = "1.0.0"
+	appVersion  = "1.1.0"
 	firstPort   = 47821
 	portTries   = 10
 	idleTimeout = 45 * time.Minute // only used when we cannot watch the browser process

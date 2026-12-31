@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="de.mryoung79.sakplayer"
-    android:versionCode="1"
-    android:versionName="1.0.0">
+    android:versionCode="2"
+    android:versionName="1.1.0">
 
     <!-- Everything ships inside the APK; INTERNET is only for the optional
          NAS / remote-folder pull from the Advanced tab. -->
