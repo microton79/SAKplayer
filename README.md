@@ -51,6 +51,14 @@ WASM tracker core, IndexedDB (`ChromaTrackDB`, in the app's private data dir) an
 Rebuild with `cd android && ./build.sh` (needs an Android SDK build-tools + platform jar + a JDK;
 the release key is generated once outside the repo in `~/.keys/sakplayer-android/`).
 
+### Optional Seed Library (local and private builds only)
+Any deployment can drop a `seed/` folder next to `index.html` — `seed/manifest.json` (a list of
+`{f: "<Artist> - <Title>.<ext>"}`) plus `seed/music/*` — and the app imports those modules into Saved
+Tracks on first run through the normal `ChromaTrackDB` path (the same validator, `magicOk()`, decides
+what is accepted). `android/build.sh` bundles the folder into the APK when it exists. Nothing is fetched
+at runtime and no network host is contacted; when `seed/manifest.json` is absent (as on the public demo)
+the feature is a silent no-op. This repo deliberately ships **no** seed corpus.
+
 > **HTTPS Note for LAN / Server Hosting:** Browsers only enable `window.crossOriginIsolated` (`SharedArrayBuffer` for multi-threaded WASM cores) on `http://localhost` or **HTTPS**. When hosting on a home server or NAS, serve SAKplayer behind a TLS reverse proxy (Nginx Proxy Manager, Caddy, Traefik, or Cloudflare Tunnel).
 
 ## Keyboard Shortcuts
