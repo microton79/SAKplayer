@@ -53,6 +53,13 @@ mkdir -p build/classes build/dex build/apk dist assets/web
 cp ../index.html assets/web/
 cp -r ../music assets/web/
 cp -r ../plugins assets/web/
+# Optional local seed library (gitignored: 300 tracker tunes, hosted/APK builds only).
+if [ -f ../seed/manifest.json ]; then
+  cp -r ../seed assets/web/
+  echo "== seed pack bundled: $(ls ../seed/music | wc -l) tunes"
+else
+  echo "== no seed pack next to index.html (clean build)"
+fi
 du -sh assets/web
 
 # ---- resources -------------------------------------------------------------

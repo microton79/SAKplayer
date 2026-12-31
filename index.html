@@ -1240,6 +1240,17 @@
         await this.refreshAll();
         return rec;
       },
+      // Bulk commit used by the optional seed pack: one transaction per chunk, one UI refresh.
+      async importMany(recs) {
+        if (!recs || !recs.length) return 0;
+        if (this.memoryOnly || !this.db) { recs.forEach(r => this.memTracks.set(r.id, r)); await this.refreshAll(); return recs.length; }
+        for (let i = 0; i < recs.length; i += 40) {
+          const chunk = recs.slice(i, i + 40);
+          await new Promise((res, rej) => { const tx = this.db.transaction('tracks', 'readwrite'); const os = tx.objectStore('tracks'); chunk.forEach(r => os.put(r)); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+        }
+        await this.refreshAll();
+        return recs.length;
+      },
       async getTrack(id) {
         if (this.memoryOnly || !this.db) return this.memTracks.get(id) || null;
         return new Promise((res, rej) => { const req = this.db.transaction('tracks', 'readonly').objectStore('tracks').get(id); req.onsuccess = () => res(req.result || null); req.onerror = () => rej(req.error); });
@@ -1274,6 +1285,52 @@
           state.linkedFolders = await new Promise(res => { const r = this.db.transaction('folders','readonly').objectStore('folders').getAll(); r.onsuccess = () => res(r.result || []); r.onerror = () => res([]); });
         }
         UI.renderLibrary();
+      }
+    };
+
+    // === SECTION 3b: OPTIONAL SEED PACK (local/hosted only — never published) ===
+    // A host may drop `seed/manifest.json` + `seed/music/*` next to index.html to preload the
+    // library on first run. Public hosting without that directory 404s and this is a no-op.
+    const SeedPack = {
+      DIR: 'seed/', FLAG: 'sakplayer_seed_v1',
+      async run() {
+        if (LibraryDB.memoryOnly || !LibraryDB.db) return;
+        let man;
+        try {
+          const res = await fetch(this.DIR + 'manifest.json', { cache: 'no-store' });
+          if (!res.ok) return;
+          man = await res.json();
+        } catch (_) { return; }
+        const list = Array.isArray(man && man.tracks) ? man.tracks.filter(t => t && typeof t.f === 'string') : [];
+        if (!list.length) return;
+        const stamp = `${man.version}:${man.count}`;
+        const have = state.savedTracks.filter(t => t.source === 'seed').length;
+        if (localStorage.getItem(this.FLAG) === stamp && have >= list.length) return;
+        const existing = new Set(state.savedTracks.filter(t => t.source === 'seed').map(t => t.id));
+        let added = 0;
+        for (let i = 0; i < list.length; i += 20) {
+          const batch = [];
+          for (const t of list.slice(i, i + 20)) {
+            const name = t.f, ext = name.split('.').pop().toLowerCase();
+            if (!SUPPORTED_EXTS.has(ext)) continue;
+            try {
+              const r = await fetch(this.DIR + 'music/' + encodeURIComponent(name), { cache: 'force-cache' });
+              if (!r.ok) continue;
+              const u8 = new Uint8Array(await r.arrayBuffer());
+              if (!magicOk(u8, ext)) continue;
+              const id = LibraryDB.makeId(name, u8.byteLength);
+              if (existing.has(id)) continue;
+              existing.add(id);
+              batch.push({ id, name, ext, size: u8.byteLength, source: 'seed', addedAt: Date.now() - i, data: u8.buffer });
+            } catch (_) {}
+          }
+          if (batch.length) added += await LibraryDB.importMany(batch);
+          $('dbStatusBadge').textContent = `Seeding ${Math.min(i + 20, list.length)}/${list.length}`;
+          await new Promise(r => setTimeout(r, 0));
+        }
+        $('dbStatusBadge').textContent = LibraryDB.memoryOnly ? 'Memory Fallback' : 'IndexedDB v2';
+        if (added) toast(`Library seeded with ${added} tracker tunes`);
+        if (added || have) localStorage.setItem(this.FLAG, stamp);
       }
     };
 
@@ -2668,6 +2725,8 @@
       document.body.classList.toggle('crt-bloom', state.crtBloom); $('btnCrtToggle').textContent = `CRT Bloom: ${state.crtBloom?'ON':'OFF'}`;
       bindEvents(); UI.renderDemos(); UI.renderQueue(); UI.renderHwRegisters(); WasmPluginManager.render(); UI.syncWasmStatus();
       await LibraryDB.init(); Visualizer.loop();
+      // Optional local seed pack (seed/manifest.json) — absent on public hosting, so it fails closed.
+      setTimeout(() => SeedPack.run().catch(() => {}), 1200);
     }
     init();
   })();
