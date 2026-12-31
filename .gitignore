@@ -33,3 +33,6 @@ android/build/
 android/assets/
 android/dist/
 android/*.keystore
+
+# published APK for the shared web server (/sakplayer/dl/)
+dl/
