@@ -92,12 +92,17 @@ func main() {
 		select {} // run until killed
 	}
 
-	browser := openBrowser(url)
-	if browser != nil {
-		// The app window closing is the cleanest exit signal we have.
+	if browser := openBrowser(url); browser != nil {
+		started := time.Now()
 		_ = browser.Wait()
-		logf("browser exited, shutting down")
-		return
+		if time.Since(started) > 3*time.Second {
+			// The app window closing is the cleanest exit signal we have.
+			logf("app window closed, shutting down")
+			return
+		}
+		// Chrome/Edge often hand the URL to an already running instance and the
+		// launcher exits at once; keep serving and let the idle timer decide.
+		logf("launcher handed off to a running browser, staying up")
 	}
 	if *keepAlive {
 		select {}
@@ -185,7 +190,9 @@ func isOurServer(p int) bool {
 func openBrowser(url string) *exec.Cmd {
 	switch runtime.GOOS {
 	case "windows":
-		profile := filepath.Join(os.TempDir(), "sakplayer-profile")
+		// Keep the browser profile (and with it the IndexedDB library) in a
+		// persistent per-user directory instead of %TEMP%.
+		profile := filepath.Join(cacheRoot(), "profile")
 		candidates := []string{
 			filepath.Join(os.Getenv("ProgramFiles(x86)"), `Microsoft\Edge\Application\msedge.exe`),
 			filepath.Join(os.Getenv("ProgramFiles"), `Microsoft\Edge\Application\msedge.exe`),
@@ -233,6 +240,13 @@ func logf(format string, args ...any) {
 		f.WriteString(line)
 		f.Close()
 	}
+}
+
+func cacheRoot() string {
+	if dir, err := os.UserCacheDir(); err == nil {
+		return filepath.Join(dir, "sakplayer")
+	}
+	return filepath.Join(os.TempDir(), "sakplayer")
 }
 
 func logPath() string {
